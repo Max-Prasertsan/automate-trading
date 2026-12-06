@@ -1,0 +1,40 @@
+# TFEX Quant Engine
+
+The first milestone is a credential-free candle replay for one-contract late-session S50 momentum. The [implementation plan](docs/implementation-plan.md) covers the subsequent data and execution validation.
+
+## Run the synthetic demo
+
+```powershell
+python -m tfex demo --output artifacts/demo
+python -m unittest discover -s tests
+```
+
+Python 3.11 or newer is sufficient. The replay uses the standard library.
+
+```powershell
+docker build -t tfex-replay .
+docker create --name tfex-demo tfex-replay
+docker start -a tfex-demo
+docker cp tfex-demo:/artifacts/demo ./artifacts/
+docker rm tfex-demo
+```
+
+Create `artifacts` first if it does not exist. Reports contain trades, realized equity, session diagnostics, metrics, and a Markdown summary. Each run needs a fresh output directory.
+
+## Screen imported data
+
+Prepare these three CSVs in a directory such as `data`.
+
+| File | Header | Required data |
+|---|---|---|
+| `calendar.csv` | `date,session` | List actual exchange trading dates as YYYY-MM-DD, with session type `regular` or `shortened`. Include the prior regular session and cover every listed expiry. Omit holidays. |
+| `contracts.csv` | `symbol,listed,last_trading_day` | Include the quarterly S50 contracts available to trade on each historical date, with their listing and last trading dates. |
+| `candles.csv` | `symbol,timestamp,open,high,low,close,volume` | Use one-minute bar-open timestamps with a UTC offset, tick-aligned prices, and integer contract volume. Include the prior session's final candle and each 16:24–16:54 candle for the selected contract. Include candles for the incoming contract before a roll so its prior close is available. |
+
+```powershell
+python -m tfex backtest --input data --start 2025-01-03 --end 2025-03-27 --holdout-start 2025-03-03 --output artifacts/screen
+```
+
+The date range is inclusive. For imported data, select the first date of the final 30% of regular calendar dates as `--holdout-start` and record it before examining performance. Reuse that same date across reruns. The screen scores only dates before the cutoff, including when the end date is extended. Demo prices and dates are synthetic, and the demo calculates its own 70/30 split.
+
+The screen models opening prices with adverse execution friction of 0.1 points per side by default, a 3.5-point stop from the modeled entry, and a 16:54 exit. A gap through the stop fills at the observed open before exit friction. Intrabar stop touches are modeled at the stop before exit friction. A missing or zero-volume bar after entry and before a modeled exit leaves the path unresolved. Reported P&L and equity cover closed trades, so a run with unresolved paths is incomplete. The 1.5× stress column applies higher costs to the same modeled trades. Bid/ask filters and actual fill reliability need quote replay.
