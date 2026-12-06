@@ -10,7 +10,7 @@ The first deliverable is a Dockerized research CLI for one SET50 Index Futures s
 
 ## 2. Screen on one-minute candles
 
-- Acquire contract-level history when available. Use a calendar covering the research window, its prior session, and the listed expiry dates. Before scoring trades, record the first date of the final 30% of regular calendar dates as a fixed holdout cutoff and reuse it across reruns. Screen only dates before the cutoff and reserve the rest for quote-based evaluation. Five-minute data may help verify plumbing but is a separate strategy variant.
+- Convert SET Historical TFEX Trading Ticker files with the `import-set` CLI. Validate the public sample first, then check a consecutive month covering a quarterly roll before expanding. Use a calendar covering the research window, its prior session, and the listed expiry dates. Before scoring trades, record the first date of the final 30% of regular calendar dates as a fixed holdout cutoff and reuse it across reruns. Screen only dates before the cutoff and reserve the rest for quote-based evaluation. [Import instructions](../README.md#screen-imported-data)
 - Start with ฿167.13 round-trip fees and ฿40 of modeled execution friction. Report actual trade count, net expectancy, drawdown, missing-data coverage, and 1.5× cost sensitivity. A candle open is a fill proxy. Candle data cannot resolve the quote filters or exact stop execution. Proceed to quote validation only if the development results warrant it.
 
 ## 3. Validate execution and decide whether to proceed

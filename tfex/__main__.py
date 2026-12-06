@@ -13,6 +13,7 @@ from tempfile import TemporaryDirectory
 from tfex.data import FILES, TICK, load, write_csv, write_demo
 from tfex.jobs import job, workspace
 from tfex.replay import STRATEGIES, Settings, money, replay
+from tfex.set_ticker import convert
 
 TRADE_FIELDS = (
     "date", "contract", "strategy", "side", "entry_open", "entry_fill_proxy", "stop",
@@ -122,6 +123,10 @@ def build_parser():
     backtest.add_argument("--start", type=date.fromisoformat, required=True)
     backtest.add_argument("--end", type=date.fromisoformat, required=True)
     backtest.add_argument("--holdout-start", type=date.fromisoformat, required=True)
+    importer = commands.add_parser("import-set", help="convert daily SET Trading Ticker files")
+    importer.add_argument("--calendar", type=Path, required=True)
+    importer.add_argument("--output", type=Path, required=True)
+    importer.add_argument("files", type=Path, nargs="+")
     dashboard = commands.add_parser("dashboard", help="serve the localhost replay dashboard")
     dashboard.add_argument("--port", type=int, default=8765)
     for command in (demo, backtest):
@@ -134,6 +139,10 @@ def build_parser():
 
 
 def execute(args):
+    if args.command == "import-set":
+        convert(args.files, args.calendar, args.output)
+        print(f"Dataset written to {args.output}")
+        return
     if args.command == "demo":
         with TemporaryDirectory() as scratch:
             source = Path(scratch) / "synthetic"
@@ -157,15 +166,17 @@ def main():
         from tfex.dashboard import serve
 
         return serve(args.port)
-    try:
-        validate_replay(args)
-    except ValueError as error:
-        parser.error(str(error))
+    if args.command != "import-set":
+        try:
+            validate_replay(args)
+        except ValueError as error:
+            parser.error(str(error))
     try:
         with job(workspace(), args.command, args.output):
             execute(args)
     except (ValueError, OSError, InvalidOperation) as error:
-        print(f"Replay failed. {error}", file=sys.stderr)
+        action = "Import" if args.command == "import-set" else "Replay"
+        print(f"{action} failed. {error}", file=sys.stderr)
         return 1
     return 0
 
