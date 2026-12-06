@@ -5,6 +5,7 @@ RUN groupadd --gid 10001 tfex \
 WORKDIR /app
 COPY tfex ./tfex
 ENV PYTHONDONTWRITEBYTECODE=1
+ENV TFEX_ARTIFACTS=/artifacts
 USER tfex
 ENTRYPOINT ["python", "-m", "tfex"]
 CMD ["demo", "--output", "/artifacts/demo"]

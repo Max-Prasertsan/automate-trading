@@ -11,6 +11,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from tfex.data import FILES, TICK, load, write_csv, write_demo
+from tfex.jobs import job, workspace
 from tfex.replay import STRATEGIES, Settings, money, replay
 
 TRADE_FIELDS = (
@@ -112,7 +113,7 @@ def nonnegative(text):
     return value
 
 
-def main():
+def build_parser():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     demo = commands.add_parser("demo", help="run with deterministic synthetic data")
@@ -121,25 +122,48 @@ def main():
     backtest.add_argument("--start", type=date.fromisoformat, required=True)
     backtest.add_argument("--end", type=date.fromisoformat, required=True)
     backtest.add_argument("--holdout-start", type=date.fromisoformat, required=True)
+    dashboard = commands.add_parser("dashboard", help="serve the localhost replay dashboard")
+    dashboard.add_argument("--port", type=int, default=8765)
     for command in (demo, backtest):
         command.add_argument("--output", type=Path, required=True)
         command.add_argument("--fee", type=nonnegative, default=Settings.fee, help="round-trip fees in THB")
         command.add_argument("--friction", type=nonnegative, default=Settings.friction_points,
                              help="round-trip execution friction in S50 points")
         command.add_argument("--capital", type=nonnegative, default=Settings.capital, help="risk reference capital in THB")
-    args = parser.parse_args()
+    return parser
+
+
+def execute(args):
+    if args.command == "demo":
+        with TemporaryDirectory() as scratch:
+            source = Path(scratch) / "synthetic"
+            start, end = write_demo(source)
+            run(args, source, "synthetic", start, end)
+    else:
+        run(args, args.input, "imported CSV", args.start, args.end, args.holdout_start)
+
+
+def validate_replay(args):
     if args.capital <= 0:
-        parser.error("--capital must be positive")
+        raise ValueError("--capital must be positive")
+    if args.friction % (2 * TICK):
+        raise ValueError("--friction must use whole ticks per side (0.2-point round-trip increments)")
+
+
+def main():
+    parser = build_parser()
+    args = parser.parse_args()
+    if args.command == "dashboard":
+        from tfex.dashboard import serve
+
+        return serve(args.port)
     try:
-        if args.friction % (2 * TICK):
-            parser.error("--friction must use whole ticks per side (0.2-point round-trip increments)")
-        if args.command == "demo":
-            with TemporaryDirectory() as scratch:
-                source = Path(scratch) / "synthetic"
-                start, end = write_demo(source)
-                run(args, source, "synthetic", start, end)
-        else:
-            run(args, args.input, "imported CSV", args.start, args.end, args.holdout_start)
+        validate_replay(args)
+    except ValueError as error:
+        parser.error(str(error))
+    try:
+        with job(workspace(), args.command, args.output):
+            execute(args)
     except (ValueError, OSError, InvalidOperation) as error:
         print(f"Replay failed. {error}", file=sys.stderr)
         return 1
