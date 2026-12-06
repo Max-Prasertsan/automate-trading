@@ -21,6 +21,19 @@ docker rm tfex-demo
 
 Create `artifacts` first if it does not exist. Reports contain trades, realized equity, session diagnostics, metrics, and a Markdown summary. Each run needs a fresh output directory.
 
+## Monitor replays locally
+
+Run `python -m tfex dashboard` from the project directory and open
+[127.0.0.1:8765](http://127.0.0.1:8765). Use `--port` to pick a different port.
+Choose **Synthetic demo** to generate a report or **Imported candles** to screen
+an existing dataset with an explicit date range and holdout cutoff.
+
+The dashboard shows the latest job state, strategy results, and downloads for
+reports stored directly under `artifacts/`. CLI commands share the same job lock
+when started from the project directory. Set `TFEX_ARTIFACTS` to the same absolute
+directory for both entry points to share a different workspace. To list a CLI
+replay in the dashboard, put its `--output` directory directly under that workspace.
+
 ## Screen imported data
 
 Prepare these three CSVs in a directory such as `data`.
