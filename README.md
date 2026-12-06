@@ -36,6 +36,17 @@ replay in the dashboard, put its `--output` directory directly under that worksp
 
 ## Screen imported data
 
+For the official SET SMART Marketplace **TFEX Trading Ticker** product (2.1), use the importer with the ITCH JSON-lines files. Unpack the public sample bundle to get the daily files. If the archive name has a descriptive suffix, extract its inner `tfex-trade_YYYYMMDD.txt` file. Daily ZIPs named `tfex-trade_YYYYMMDD.zip` also work directly.
+
+```powershell
+$tickerFiles = (Get-ChildItem ./data/raw -Filter 'tfex-trade_*.txt').FullName
+python -m tfex import-set --calendar data/calendar.csv --output data/setticker $tickerFiles
+```
+
+Supply the calendar using the schema below, covering the preceding regular session, all days in the research span, and the last trading days of contracts seen in the files. The importer takes listing dates from SET's instrument directory, converts outright quarterly S50 automatic matches into 16:24–16:54 Bangkok minute bars, and writes UTC bar-open timestamps. It excludes auction, reported, and combination-to-combination trades, removes canceled trades, and leaves no-trade minutes missing. Inspect `coverage.csv` and `import.json` before interpreting a replay. The importer supports the documented ITCH format and the existing replay reads the resulting directory using `--input data/setticker`.
+
+[SET product page and file specification](https://www.set.or.th/app/online-data/tick-data?lang=en) · [TFEX contract calendar](https://www.tfex.co.th/en/products/equity/set50-index-futures/trading-calendar)
+
 Prepare these three CSVs in a directory such as `data`.
 
 | File | Header | Required data |

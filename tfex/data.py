@@ -11,6 +11,7 @@ BANGKOK = timezone(timedelta(hours=7))
 TICK = Decimal("0.1")
 WINDOW = tuple(time(16, minute) for minute in range(24, 55))
 FILES = ("calendar.csv", "contracts.csv", "candles.csv")
+QUARTERLY_SYMBOL = re.compile(r"S50[HMUZ]\d{2}")
 
 
 @dataclass(frozen=True)
@@ -49,18 +50,25 @@ def rows(path: Path, columns: str):
                 raise ValueError(f"{path.name} row {reader.line_num} is incomplete") from error
 
 
-def load(root: Path) -> Dataset:
+def load_calendar(path: Path):
     calendar = {}
-    for day_text, session in rows(root / FILES[0], "date session"):
+    for day_text, session in rows(path, "date session"):
         day = date.fromisoformat(day_text)
         if session not in {"regular", "shortened"} or day in calendar:
             raise ValueError(f"Invalid or duplicate calendar entry for {day}")
         calendar[day] = session
+    if not calendar:
+        raise ValueError("Calendar must contain at least one session")
+    return calendar
+
+
+def load(root: Path) -> Dataset:
+    calendar = load_calendar(root / FILES[0])
 
     contracts = {}
     for symbol, listed_text, expiry_text in rows(root / FILES[1], "symbol listed last_trading_day"):
         listed, expiry = date.fromisoformat(listed_text), date.fromisoformat(expiry_text)
-        if (not re.fullmatch(r"S50[HMUZ]\d{2}", symbol) or symbol in contracts
+        if (not QUARTERLY_SYMBOL.fullmatch(symbol) or symbol in contracts
                 or listed >= expiry or expiry not in calendar):
             raise ValueError(f"Invalid or duplicate quarterly contract {symbol}")
         contracts[symbol] = Contract(symbol, listed, expiry)
