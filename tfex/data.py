@@ -10,6 +10,7 @@ from pathlib import Path
 BANGKOK = timezone(timedelta(hours=7))
 TICK = Decimal("0.1")
 WINDOW = tuple(time(16, minute) for minute in range(24, 55))
+DEFAULT_EXIT_TIME = time(16, 50)
 FILES = ("calendar.csv", "contracts.csv", "candles.csv")
 QUARTERLY_SYMBOL = re.compile(r"S50[HMUZ]\d{2}")
 
@@ -126,11 +127,14 @@ def write_demo(root: Path):
     write_csv(root / FILES[1], ("symbol", "listed", "last_trading_day"), [(symbol, first, expiry)])
     candles = []
     previous_close = 900
+    holding_minutes = WINDOW[-1].minute - WINDOW[1].minute
     for index, day in enumerate(days[:15]):
         direction = (1, -1, 0)[index % 3]
         signal_price = previous_close + 2 * direction
         for minute in WINDOW:
-            price = signal_price + (direction * 3 if minute == WINDOW[-1] else 0)
+            elapsed = max(0, minute.minute - WINDOW[1].minute)
+            move = elapsed * 3 // holding_minutes
+            price = signal_price + direction * move
             stamp = datetime.combine(day, minute, BANGKOK).astimezone(timezone.utc)
             candles.append((symbol, stamp.isoformat(), price, price, price, price, 10))
         previous_close = price

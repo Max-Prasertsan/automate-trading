@@ -2,3 +2,4 @@
 !Dockerfile
 !tfex/
 !tfex/*.py
+!tfex/dashboard.html

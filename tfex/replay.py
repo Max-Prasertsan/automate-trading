@@ -2,9 +2,9 @@
 
 from dataclasses import dataclass
 from decimal import Decimal, ROUND_HALF_UP
-from datetime import date
+from datetime import date, time
 
-from tfex.data import WINDOW, Dataset
+from tfex.data import DEFAULT_EXIT_TIME, WINDOW, Dataset
 
 MULTIPLIER = 200
 STRESS = Decimal("1.5")
@@ -22,6 +22,11 @@ class Settings:
     stop_points: Decimal = Decimal("3.5")
     capital: Decimal = Decimal("200000")
     risk_fraction: Decimal = Decimal("0.005")
+    exit_time: time = DEFAULT_EXIT_TIME
+
+    def __post_init__(self):
+        if self.exit_time not in WINDOW[2:]:
+            raise ValueError("Choose an exit time from 16:26 through 16:54 Bangkok time.")
 
     @property
     def friction(self):
@@ -36,14 +41,15 @@ def play(day, symbol, strategy, side, bars, settings):
     entry = bars[1].open
     entry_fill = entry + side * settings.friction_points / 2
     stop = entry_fill - side * settings.stop_points
-    for index in range(1, len(bars)):
+    exit_index = WINDOW.index(settings.exit_time)
+    for index in range(1, exit_index + 1):
         bar = bars[index]
         if bar is None or not bar.volume:
             return None
         if index > 1 and side * (bar.open - stop) <= 0:
             exit_price, reason = bar.open, "stop_at_open"
             break
-        if index == len(bars) - 1:
+        if index == exit_index:
             exit_price, reason = bar.open, "time_exit"
             break
         if side * ((bar.low if side > 0 else bar.high) - stop) <= 0:
