@@ -19,7 +19,7 @@ class ReplayTest(TestCase):
             with self.subTest(side=side):
                 bars = [candle("900")] * len(WINDOW)
                 bars[-1] = candle(exit_price)
-                trade = play(date(2025, 1, 3), "S50H25", "momentum", side, bars, Settings())
+                trade = play(date(2025, 1, 3), "S50H25", "momentum", side, bars, Settings(exit_time=WINDOW[-1]))
                 self.assertEqual(trade["exit_reason"], "time_exit")
                 self.assertEqual(trade["gross_thb"], Decimal("600.00"))
                 self.assertEqual(trade["net_thb"], Decimal("392.87"))
@@ -29,7 +29,7 @@ class ReplayTest(TestCase):
         day = date(2025, 1, 3)
         bars = [candle("900")] * len(WINDOW)
         bars[-1] = None
-        self.assertIsNone(play(day, "S50H25", "momentum", 1, bars, Settings()))
+        self.assertIsNone(play(day, "S50H25", "momentum", 1, bars, Settings(exit_time=WINDOW[-1])))
         bars[2] = candle("895")
         trade = play(day, "S50H25", "momentum", 1, bars, Settings())
         self.assertEqual(trade["exit_reason"], "stop_at_open")
@@ -38,6 +38,30 @@ class ReplayTest(TestCase):
         trade = play(day, "S50H25", "momentum", 1, bars, Settings())
         self.assertEqual(trade["exit_reason"], "intrabar_stop_proxy")
         self.assertEqual(trade["exit_price_before_friction"], Decimal("896.6"))
+
+    def test_exit_cutoff_does_not_change_signal_or_read_later_bars(self):
+        with TemporaryDirectory() as scratch:
+            root = Path(scratch) / "inputs"
+            start, end = write_demo(root)
+            dataset = load(root)
+            # This bar would make the later exit unresolved. The previous day's
+            # 16:54 bar remains the signal reference for the first session.
+            del dataset.bars["S50H25", start, time(16, 54)]
+            previous_day = max(day for day in dataset.calendar if day < start)
+            dataset.bars["S50H25", previous_day, time(16, 50)] = candle("890")
+            _, early, _ = replay(dataset, start, end, Settings())
+            first = next(trade for trade in early if trade["strategy"] == "momentum")
+            self.assertEqual(first["date"], start.isoformat())
+            self.assertEqual(first["side"], "short")
+            self.assertEqual(first["exit_time_bangkok"], "16:50")
+            _, late, sessions = replay(dataset, start, end, Settings(exit_time=time(16, 54)))
+            self.assertFalse(any(trade["date"] == start.isoformat() for trade in late))
+            self.assertEqual(sessions[0]["momentum"], "unresolved_path_or_exit")
+
+    def test_exit_cutoff_must_be_after_entry_and_before_close(self):
+        for cutoff in (time(16, 25), time(16, 50, 30), time(16, 55)):
+            with self.subTest(cutoff=cutoff), self.assertRaises(ValueError):
+                Settings(exit_time=cutoff)
 
     def test_holdout_and_risk_skip(self):
         with TemporaryDirectory() as scratch:

@@ -5,6 +5,7 @@ import os
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+from time import sleep
 
 if os.name == "nt":
     import msvcrt
@@ -69,7 +70,15 @@ def job(root, command, output):
 
         def write():
             pending.write_text(json.dumps(record), encoding="utf-8")
-            pending.replace(path)
+            for attempt in range(5):
+                try:
+                    pending.replace(path)
+                    return
+                except PermissionError as error:
+                    # A Windows status reader can briefly block atomic replacement.
+                    if getattr(error, "winerror", None) not in (5, 32) or attempt == 4:
+                        raise
+                    sleep(0.01)
 
         write()
         try:
