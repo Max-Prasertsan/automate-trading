@@ -138,6 +138,7 @@
           <label>Round-trip fee (THB) <input name="fee" type="number" min="0" step="any" required></label>
           <label>Round-trip friction (points) <input name="friction" type="number" min="0" step="0.2" required></label>
           <label>Reference capital (THB) <input name="capital" type="number" min="0" step="any" required></label>
+          <label>Scheduled exit (Bangkok) <input name="exit_time" type="time" min="16:26" max="16:54" step="60" required></label>
           <button id="start" disabled>Run replay</button>
           <p class="error" role="alert" id="form-error" hidden></p>
         </form>
@@ -427,6 +428,7 @@
       const source = report.source === 'synthetic' ? 'Synthetic demo' : 'Imported candles';
       byId('metadata').textContent = [
         source, report.start + ' to ' + report.end,
+        'Exit ' + (report.settings.exit_time ?? '16:54') + ' Bangkok',
         'Holdout from ' + report.holdout_start_inclusive + ' (' + report.reserved_sessions + ' reserved)',
       ].join(' · ');
       const rows = Object.entries(report.metrics).map(([name, values]) => {

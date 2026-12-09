@@ -1,25 +1,23 @@
 """Serve the SET50 research dashboard on the local machine."""
 
-import argparse
 import json
 from datetime import date
 from decimal import InvalidOperation
 from functools import partial
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib.resources import files
 from pathlib import Path
 from queue import SimpleQueue
 from threading import Thread
-from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
-from tfex.__main__ import execute, nonnegative, validate_replay
 from tfex.jobs import JobBusy, job, status, workspace
 from tfex.replay import Settings
-
-
-ARTIFACTS = ("summary.md", "trades.csv", "sessions.csv", "equity.csv", "metrics.json")
+from tfex.replay_options import parse_exit_time, parse_nonnegative, replay_settings
+from tfex.reporting import REPORT_FILES
+from tfex.workflows import run_backtest, run_demo
 
 
 def report_directory(root, name):
@@ -48,34 +46,43 @@ def reports(root):
     return sorted(rows, key=lambda row: row["modified"], reverse=True)
 
 
-def replay_args(root, payload):
+def replay_action(root, payload):
     command = payload["preset"]
     if command not in ("demo", "backtest"):
         raise ValueError("Choose a replay preset.")
-    args = SimpleNamespace(
-        command=command, output=root / f"{command}-{uuid4().hex[:12]}",
-        fee=nonnegative(payload["fee"]), friction=nonnegative(payload["friction"]),
-        capital=nonnegative(payload["capital"]),
+    output = root / f"{command}-{uuid4().hex[:12]}"
+    settings = replay_settings(
+        fee=parse_nonnegative(payload["fee"]),
+        friction=parse_nonnegative(payload["friction"]),
+        capital=parse_nonnegative(payload["capital"]),
+        exit_time=parse_exit_time(payload.get("exit_time", Settings.exit_time.isoformat(timespec="minutes"))),
     )
-    validate_replay(args)
-    if command == "backtest":
+    if command == "demo":
+        action = partial(run_demo, output, settings)
+    else:
         if not payload["input"].strip():
             raise ValueError("Enter the dataset directory.")
-        args.input = Path(payload["input"]).expanduser()
-        args.start = date.fromisoformat(payload["start"])
-        args.end = date.fromisoformat(payload["end"])
-        args.holdout_start = date.fromisoformat(payload["holdout"])
-    return args
+        action = partial(
+            run_backtest,
+            Path(payload["input"]).expanduser(),
+            output,
+            date.fromisoformat(payload["start"]),
+            date.fromisoformat(payload["end"]),
+            date.fromisoformat(payload["holdout"]),
+            settings,
+        )
+    return command, output, action
 
 
-def launch(root, args):
+def launch(root, command, output, action):
     started = SimpleQueue()
 
     def run():
         try:
-            with job(root, args.command, args.output):
+            with job(root, command, output):
                 started.put(None)
-                execute(args)
+                action()
+                print(f"Report written to {output}")
         except Exception as error:
             started.put(error)
 
@@ -117,7 +124,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             return self.json({"error": "Use the dashboard's localhost address."}, HTTPStatus.FORBIDDEN)
         url = urlsplit(self.path)
         if url.path == "/":
-            html = Path(__file__).with_name("dashboard.html").read_bytes()
+            html = files("tfex").joinpath("dashboard.html").read_bytes()
             return self.respond(HTTPStatus.OK, html, "text/html; charset=utf-8")
         if url.path == "/api/status":
             return self.json(status(self.root))
@@ -125,11 +132,12 @@ class DashboardHandler(BaseHTTPRequestHandler):
             return self.json(reports(self.root))
         if url.path == "/api/defaults":
             return self.json({"fee": str(Settings.fee), "friction": str(Settings.friction_points),
-                              "capital": str(Settings.capital)})
+                              "capital": str(Settings.capital),
+                              "exit_time": Settings.exit_time.isoformat(timespec="minutes")})
         if url.path.startswith("/reports/"):
             filename = url.path.removeprefix("/reports/")
             name = parse_qs(url.query).get("run", [""])[0]
-            if filename in ARTIFACTS:
+            if filename in REPORT_FILES:
                 try:
                     directory = report_directory(self.root, name)
                     artifact = directory / filename
@@ -153,15 +161,15 @@ class DashboardHandler(BaseHTTPRequestHandler):
             payload = json.loads(self.rfile.read(length))
             if not isinstance(payload, dict) or not all(isinstance(value, str) for value in payload.values()):
                 raise ValueError("Expected replay settings as text.")
-            args = replay_args(self.root, payload)
-            launch(self.root, args)
+            command, output, action = replay_action(self.root, payload)
+            launch(self.root, command, output, action)
         except JobBusy as error:
             return self.json({"error": str(error)}, HTTPStatus.CONFLICT)
-        except (argparse.ArgumentTypeError, KeyError, ValueError, InvalidOperation, OSError) as error:
+        except (KeyError, ValueError, InvalidOperation, OSError) as error:
             return self.json({"error": str(error)}, HTTPStatus.BAD_REQUEST)
         except Exception as error:
             return self.json({"error": str(error)}, HTTPStatus.INTERNAL_SERVER_ERROR)
-        self.json({"name": args.output.name}, HTTPStatus.ACCEPTED)
+        self.json({"name": output.name}, HTTPStatus.ACCEPTED)
 
 
 def serve(port):
