@@ -6,6 +6,7 @@ __pycache__/
 /artifacts/
 /data/
 /.venv/
+/frontend/node_modules/
 /.env
 /.env.*
 !/.env.example

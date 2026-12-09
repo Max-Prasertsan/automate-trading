@@ -52,6 +52,11 @@ when started from the project directory. Set `TFEX_ARTIFACTS` to the same absolu
 directory for both entry points to share a different workspace. To list a CLI
 replay in the dashboard, put its `--output` directory directly under that workspace.
 
+The dashboard uses React and Chart.js. The Python package includes the compiled
+JavaScript and CSS, so running the dashboard only requires Python. After changing
+the source in `frontend/`, run `npm ci --prefix frontend` and
+`npm run build --prefix frontend` to regenerate the bundled assets.
+
 ## Screen imported data
 
 For the official SET SMART Marketplace **TFEX Trading Ticker** product (2.1), use the importer with the ITCH JSON-lines files. Unpack the public sample bundle to get the daily files. If the archive name has a descriptive suffix, extract its inner `tfex-trade_YYYYMMDD.txt` file. Daily ZIPs named `tfex-trade_YYYYMMDD.zip` also work directly.
