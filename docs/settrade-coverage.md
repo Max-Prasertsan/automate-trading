@@ -1,11 +1,21 @@
-# Settrade historical coverage check
+# Yuanta Settrade setup and historical coverage
 
-Run this check before designing the historical backfill. Use two individual S50 futures symbols from the Yuanta contract list. Pick a completed trading day for the active contract and a completed day when the expired contract was still trading. Prefer ordinary trading days away from expiration and exchange holidays.
+## Connect to Yuanta
 
-Generate an App ID and App Secret under **Settrade → TFEX → Manage API user** in Yuanta. Set `SETTRADE_APP_ID`, `SETTRADE_APP_SECRET`, `SETTRADE_APP_CODE`, and `SETTRADE_BROKER_ID` in the process environment using the values for your authorized profile. The broker ID and app code come from your API setup. Keep the secret out of command history and reports.
+Generate an App ID and App Secret under **Settrade → TFEX → Manage API user** in Yuanta. In the repository root, copy `.env.example` to `.env` if the local file is missing. Fill in `SETTRADE_APP_ID`, `SETTRADE_APP_SECRET`, `SETTRADE_APP_CODE`, and `SETTRADE_BROKER_ID` using the values for your Yuanta API profile. Enter the broker ID exactly as supplied, including any leading zero. Git ignores `.env`. Process environment variables with the same names take precedence.
 
 ```powershell
-python -m pip install settrade-v2==2.3.0
+python -m pip install -r requirements-settrade.txt
+python scripts/probe_settrade.py --check-connection
+```
+
+The connection check signs in to Settrade and reports whether authentication succeeded. The candle probe uses the same login and requests read-only market data.
+
+## Sample historical candles
+
+Use two individual S50 futures symbols from the Yuanta contract list. Pick a completed trading day for the active contract and a completed day when the expired contract was still trading. Prefer ordinary trading days away from expiration and exchange holidays.
+
+```powershell
 python scripts/probe_settrade.py --active S50Z26 --active-date 2026-12-04 --expired S50U26 --expired-date 2026-09-24
 ```
 

@@ -7,10 +7,12 @@ import os
 import re
 import sys
 from datetime import date, datetime, time, timedelta, timezone
+from pathlib import Path
 
 
 BANGKOK = timezone(timedelta(hours=7))
-CREDENTIALS = ("APP_ID", "APP_SECRET", "APP_CODE", "BROKER_ID")
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
+CREDENTIALS = ("app_id", "app_secret", "app_code", "broker_id")
 SAMPLE_OFFSETS = (0, 7, 30, 90)
 
 
@@ -92,29 +94,61 @@ def probe(market, role, symbol, day, interval):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check-connection", action="store_true",
+                        help="verify Settrade login without requesting candle data")
     for role in ("active", "expired"):
-        parser.add_argument(f"--{role}", required=True, type=contract_symbol)
-        parser.add_argument(f"--{role}-date", required=True, type=date.fromisoformat)
+        parser.add_argument(f"--{role}", type=contract_symbol)
+        parser.add_argument(f"--{role}-date", type=date.fromisoformat)
     parser.add_argument("--sample-offsets", nargs="+", type=int, default=SAMPLE_OFFSETS)
     args = parser.parse_args()
-    if args.active == args.expired or 0 not in args.sample_offsets or min(args.sample_offsets) < 0:
-        parser.error("choose distinct symbols and nonnegative sample offsets including 0")
-    if max(args.active_date, args.expired_date) >= datetime.now(BANGKOK).date():
-        parser.error("select completed trading dates in Bangkok time")
+    if not args.check_connection:
+        if not all((args.active, args.expired, args.active_date, args.expired_date)):
+            parser.error("provide --active, --active-date, --expired and --expired-date for a coverage check")
+        if args.active == args.expired or 0 not in args.sample_offsets or min(args.sample_offsets) < 0:
+            parser.error("choose distinct symbols and nonnegative sample offsets including 0")
+        if max(args.active_date, args.expired_date) >= datetime.now(BANGKOK).date():
+            parser.error("select completed trading dates in Bangkok time")
 
-    missing = [f"SETTRADE_{key}" for key in CREDENTIALS if not os.getenv(f"SETTRADE_{key}")]
+    try:
+        from dotenv import dotenv_values
+    except ImportError:
+        parser.error("install the Settrade dependencies with python -m pip install -r requirements-settrade.txt")
+
+    try:
+        file_values = dotenv_values(ENV_FILE, encoding="utf-8-sig", interpolate=False)
+    except (OSError, UnicodeError):
+        parser.error("could not read the repository .env as UTF-8")
+    credentials = {}
+    missing = []
+    for key in CREDENTIALS:
+        name = f"SETTRADE_{key.upper()}"
+        value = os.environ.get(name, file_values.get(name))
+        if value and value.strip():
+            credentials[key] = value
+        else:
+            missing.append(name)
     if missing:
-        parser.error(f"set environment variables {', '.join(missing)}")
+        parser.error(f"set {', '.join(missing)} in the repository .env or process environment")
 
-    # The SDK can log provider errors. Report only the exception type and HTTP status.
+    # The SDK logs provider error messages. Report only the exception type and HTTP status.
     logging.disable(logging.CRITICAL)
     try:
         from settrade_v2 import Investor
+    except ImportError:
+        parser.error("install the Settrade dependencies with python -m pip install -r requirements-settrade.txt")
+    except Exception as error:
+        parser.error(f"Settrade SDK initialization failed ({type(error).__name__})")
 
-        investor = Investor(**{key.lower(): os.environ[f"SETTRADE_{key}"] for key in CREDENTIALS})
+    try:
+        investor = Investor(**credentials, is_auto_queue=True)
+        if args.check_connection:
+            print("Settrade authentication succeeded.")
+            return 0
         market = investor.MarketData()
     except Exception as error:
-        print(f"Settrade SDK setup failed ({type(error).__name__}).", file=sys.stderr)
+        status = getattr(error, "status_code", None)
+        details = f"{type(error).__name__}, HTTP {status}" if isinstance(status, int) else type(error).__name__
+        print(f"Settrade connection failed ({details}).", file=sys.stderr)
         return 2
 
     results = []
