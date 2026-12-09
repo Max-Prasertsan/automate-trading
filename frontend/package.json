@@ -1,0 +1,15 @@
+{
+  "name": "tfex-dashboard",
+  "private": true,
+  "scripts": {
+    "build": "esbuild dashboard.jsx --bundle --minify --legal-comments=linked --outfile=../tfex/dashboard-assets/dashboard.js"
+  },
+  "dependencies": {
+    "chart.js": "^4.6.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}
