@@ -16,4 +16,4 @@ tfex = "tfex.cli:main"
 packages = ["tfex"]
 
 [tool.setuptools.package-data]
-tfex = ["dashboard.html"]
+tfex = ["dashboard.html", "dashboard-assets/*"]

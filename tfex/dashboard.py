@@ -13,11 +13,19 @@ from threading import Thread
 from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
+from tfex.data import FILES
 from tfex.jobs import JobBusy, job, status, workspace
 from tfex.replay import Settings
 from tfex.replay_options import parse_exit_time, parse_nonnegative, replay_settings
 from tfex.reporting import REPORT_FILES
 from tfex.workflows import run_backtest, run_demo
+
+
+DASHBOARD_ASSETS = {
+    "/assets/dashboard.js": ("dashboard.js", "text/javascript; charset=utf-8"),
+    "/assets/dashboard.css": ("dashboard.css", "text/css; charset=utf-8"),
+    "/assets/dashboard.js.LEGAL.txt": ("dashboard.js.LEGAL.txt", "text/plain; charset=utf-8"),
+}
 
 
 def report_directory(root, name):
@@ -63,8 +71,8 @@ def replay_action(root, payload):
         if not payload["input"].strip():
             raise ValueError("Enter the dataset directory.")
         action = partial(
-            run_backtest,
-            Path(payload["input"]).expanduser(),
+            run_imported_replay,
+            Path(payload["input"].strip()).expanduser(),
             output,
             date.fromisoformat(payload["start"]),
             date.fromisoformat(payload["end"]),
@@ -72,6 +80,20 @@ def replay_action(root, payload):
             settings,
         )
     return command, output, action
+
+
+def run_imported_replay(source, output, start, end, holdout, settings):
+    try:
+        run_backtest(source, output, start, end, holdout, settings)
+    except OSError as error:
+        if error.filename is None:
+            raise
+        path = Path(error.filename)
+        if path.parent != source or path.name not in FILES:
+            raise
+        raise ValueError(
+            f"Could not read {path.name}. Check the dataset directory and file permissions, then run the replay again."
+        ) from error
 
 
 def launch(root, command, output, action):
@@ -126,6 +148,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
         if url.path == "/":
             html = files("tfex").joinpath("dashboard.html").read_bytes()
             return self.respond(HTTPStatus.OK, html, "text/html; charset=utf-8")
+        if url.path in DASHBOARD_ASSETS:
+            filename, content_type = DASHBOARD_ASSETS[url.path]
+            asset = files("tfex").joinpath("dashboard-assets", filename).read_bytes()
+            return self.respond(HTTPStatus.OK, asset, content_type)
         if url.path == "/api/status":
             return self.json(status(self.root))
         if url.path == "/api/reports":

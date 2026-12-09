@@ -3,3 +3,5 @@
 !tfex/
 !tfex/*.py
 !tfex/dashboard.html
+!tfex/dashboard-assets/
+!tfex/dashboard-assets/*
